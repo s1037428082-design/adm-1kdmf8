@@ -167,8 +167,15 @@ function client() {
   function wk(s) { return '周' + W[new Date(dn(s) * 864e5).getUTCDay()]; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function block(text) { var b = el('div', 'txt'); String(text).split('\n').forEach(function (l) { if (!l.trim()) return; b.appendChild(el('p', /^⚠/.test(l) ? 'warn' : /^【.*】$/.test(l) ? 'sec' : '', l)); }); return b; }
+  function chev() { return el('span', 'chev'); }
   var nodesBySel = {}; D.nodes.forEach(function (n) { (nodesBySel[n.sel] = nodesBySel[n.sel] || []).push(n); });
   function last(n) { return n.e || n.d; }
+
+  // 大标题滚出后，顶部显示居中小标题 + 毛玻璃
+  var bar = document.getElementById('bar'), h1 = document.getElementById('h1');
+  function onScroll() { bar.classList.toggle('on', h1.getBoundingClientRect().bottom <= bar.offsetHeight + 4); }
+  addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll();
+  document.addEventListener('touchstart', function () {}, { passive: true });   // iOS Safari 需要它才显示 :active 按下效果
 
   // 订阅
   var dir = location.host + location.pathname.replace(/[^/]*$/, ''), sub = document.getElementById('sub');
@@ -181,9 +188,11 @@ function client() {
   if (!next.length) up.appendChild(el('p', 'empty', '暂时没有即将到来的节点'));
   next.forEach(function (n) {
     var a = el('button', 'node k-' + n.k); a.type = 'button';
-    var d = el('span', 'date'); d.appendChild(el('b', '', fd(n.d))); d.appendChild(el('i', '', wk(n.d))); a.appendChild(d);
-    var m = el('span', 'mid'); m.appendChild(el('span', 'tag', KN[n.k] + (n.t ? ' ' + n.t : '') + (n.e ? ' 至 ' + fd(n.e) : ''))); m.appendChild(el('span', 'ttl', n.title.replace(/^[^｜]*｜/, ''))); a.appendChild(m);
-    var c = diff(n.d); a.appendChild(el('span', 'cd' + (c <= 7 ? ' soon' : ''), c < 0 ? '进行中' : cd(n.d)));
+    a.appendChild(el('span', 'kbar'));
+    var m = el('span', 'mid'); m.appendChild(el('span', 'ev', KN[n.k] + (n.t ? ' ' + n.t : '') + (n.e ? ' 至 ' + fd(n.e) : ''))); m.appendChild(el('span', 'who', n.title.replace(/^[^｜]*｜/, ''))); a.appendChild(m);
+    var c = diff(n.d), r = el('span', 'end');
+    r.appendChild(el('span', 'dt', fd(n.d) + ' ' + wk(n.d)));
+    r.appendChild(el('span', 'pill' + (c <= 7 ? ' soon' : ''), c < 0 ? '进行中' : cd(n.d))); a.appendChild(r);
     a.onclick = function () { var t = document.getElementById('s' + n.sel); if (!t) return; for (var p = t; p; p = p.parentElement) if (p.tagName === 'DETAILS') p.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     up.appendChild(a);
   });
@@ -192,21 +201,21 @@ function client() {
   var list = document.getElementById('list');
   function rowEl(r) {
     var past = r.end && r.end < today, det = el('details', 'row' + (past ? ' past' : ''));
-    var sm = el('summary'); sm.appendChild(el('span', 'stage st-' + r.kind, r.stage || '—'));
-    var mid = el('span', 'mid');
+    var sm = el('summary'); sm.appendChild(el('span', 'dot st-' + r.kind));
+    var mid = el('span', 'mid'); mid.appendChild(el('span', 'stage', r.stage || '—'));
     var when = !r.start ? '待确认' : fd(r.start) + (r.end && r.end !== r.start ? ' – ' + fd(r.end) : '') + (r.time ? ' ' + r.time : '') + (r.rule2 ? ' ' + r.rule2 : '');
     mid.appendChild(el('span', 'when' + (r.start ? '' : ' tbd'), when + (r.unverified ? '（待确认）' : '')));
     if (r.major && !/全学科$/.test(r.major)) mid.appendChild(el('span', 'major', r.major.replace(/^[A-Z]+\s+/, '')));
     sm.appendChild(mid);
-    if (r.start) { var ref = r.kind === 'apply' ? r.end : r.start, c = diff(ref), lab = past ? '已过' : r.kind === 'apply' ? (diff(r.start) > 0 ? cd(r.start).replace('还有 ', '') + '后开始' : c === 0 ? '今天截止' : '截止' + cd(ref)) : c < 0 ? '进行中' : cd(ref); sm.appendChild(el('span', 'cd' + (!past && c <= 7 ? ' soon' : ''), lab)); }
-    det.appendChild(sm);
+    if (r.start) { var ref = r.kind === 'apply' ? r.end : r.start, c = diff(ref), lab = past ? '已过' : r.kind === 'apply' ? (diff(r.start) > 0 ? cd(r.start).replace('还有 ', '') + '后开始' : c === 0 ? '今天截止' : '截止' + cd(ref)) : c < 0 ? '进行中' : cd(ref); sm.appendChild(el('span', 'pill' + (!past && c <= 7 ? ' soon' : ''), lab)); }
+    sm.appendChild(chev()); det.appendChild(sm);
     var body = el('div', 'body');
     if (r.brief) body.appendChild(block(r.brief));
     var meta = el('dl');
     function kv(k, v) { if (!v) return; meta.appendChild(el('dt', '', k)); meta.appendChild(el('dd', '', v)); }
     kv('名额/检定料', r.quota); kv('合格发表', r.result ? r.result.replace(/-/g, '/') : ''); kv('入学手续', r.enroll);
     if (meta.children.length) body.appendChild(meta);
-    if (r.detail) { var more = el('details', 'more'); more.appendChild(el('summary', '', '详细说明')); more.appendChild(block(r.detail)); body.appendChild(more); }
+    if (r.detail) { var more = el('details', 'more'), ms = el('summary'); ms.appendChild(el('span', 'name', '详细说明')); ms.appendChild(chev()); more.appendChild(ms); more.appendChild(block(r.detail)); body.appendChild(more); }
     if (r.pdf) { var a = el('a', 'pdf', 'PDF · ' + r.pdf.text); a.href = r.pdf.link; a.target = '_blank'; a.rel = 'noopener'; body.appendChild(a); }
     det.appendChild(body); return det;
   }
@@ -215,15 +224,15 @@ function client() {
     var past = ns.length > 0 && !fut.length, det = el('details', 'sel' + (past ? ' past' : '')); det.id = 's' + s.id;
     var sm = el('summary'); sm.appendChild(el('span', 'name', s.name));
     sm.appendChild(el('span', 'hint' + (fut[0] && diff(fut[0].d) <= 7 ? ' soon' : ''), past ? '已结束' : fut[0] ? KN[fut[0].k] + ' ' + fd(fut[0].d) : '待确认'));
-    det.appendChild(sm); s.rows.forEach(function (r) { det.appendChild(rowEl(r)); });
+    sm.appendChild(chev()); det.appendChild(sm); s.rows.forEach(function (r) { det.appendChild(rowEl(r)); });
     return { el: det, past: past, next: fut[0] ? fut[0].d : '9999' };
   }
   D.schools.forEach(function (sc) {
     var det = el('details', 'school'), items = sc.sels.map(selEl), live = items.filter(function (x) { return !x.past; }), gone = items.filter(function (x) { return x.past; });
     live.sort(function (a, b) { return a.next.localeCompare(b.next); });
-    var sm = el('summary'); sm.appendChild(el('span', 'name', sc.name)); sm.appendChild(el('span', 'hint', live.length ? live.length + ' 个选拔' : '已结束')); det.appendChild(sm);
+    var sm = el('summary'); sm.appendChild(el('span', 'name', sc.name)); sm.appendChild(el('span', 'hint', live.length ? live.length + ' 个选拔' : '已结束')); sm.appendChild(chev()); det.appendChild(sm);
     live.forEach(function (x) { det.appendChild(x.el); });
-    if (gone.length) { var g = el('details', 'gone'); g.appendChild(el('summary', '', '已结束（' + gone.length + '）')); gone.forEach(function (x) { g.appendChild(x.el); }); det.appendChild(g); }
+    if (gone.length) { var g = el('details', 'gone'), gs = el('summary'); gs.appendChild(el('span', 'name', '已结束（' + gone.length + '）')); gs.appendChild(chev()); g.appendChild(gs); gone.forEach(function (x) { g.appendChild(x.el); }); det.appendChild(g); }
     if (!live.length) det.classList.add('past');
     list.appendChild(det);
   });
@@ -231,67 +240,130 @@ function client() {
   document.getElementById('sync').textContent = '最后同步时间：' + new Date(t.getTime() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') + '（日本时间）· 日历事件 ' + D.nodes.length + ' 个';
 }
 
+// iOS 风格：分组列表浅灰底 + 白色圆角卡片，系统色，自动深色模式
+const CHEV = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 13'%3E%3Cpath d='M1.5 1.5l5 5-5 5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
 const CSS = `
-:root{--bg:#f6f4ef;--card:#fff;--ink:#1f2328;--sub:#6b7078;--line:#e6e2d9;--accent:#2f4a8a;--red:#b3392f;--green:#2f7a55;--amber:#a06a12;--soft:#eef1f8;--warnbg:#fbf1e6}
-@media (prefers-color-scheme:dark){:root{--bg:#15171a;--card:#1e2125;--ink:#e8e6e1;--sub:#9aa0a8;--line:#2e3238;--accent:#9db4ee;--red:#f08a80;--green:#7fcfa4;--amber:#e3b25c;--soft:#252a35;--warnbg:#33291c}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
-main{max-width:560px;margin:0 auto;padding:20px 14px 40px}
-h1{font-size:22px;margin:0 0 14px;letter-spacing:.02em}
-h2{font-size:13px;font-weight:600;color:var(--sub);margin:26px 2px 8px;letter-spacing:.08em}
-.subs{display:flex;gap:8px;align-items:stretch}
-#sub{flex:1;display:block;text-align:center;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;padding:12px;border-radius:12px}
-#copy{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:12px;padding:0 14px;font:inherit;font-size:13px}
-.tip{font-size:12px;color:var(--sub);margin:8px 2px 0}
-#up{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.node{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left}
-.node:first-child{border-top:0}
-.date{flex:none;width:44px;text-align:center;line-height:1.2}.date b{display:block;font-size:16px;font-variant-numeric:tabular-nums}.date i{font-style:normal;font-size:11px;color:var(--sub)}
-.mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.tag{font-size:12px;font-weight:600;color:var(--accent)}
-.k-due .tag,.k-enr .tag{color:var(--red)}.k-open .tag{color:var(--green)}.k-res .tag{color:var(--amber)}
-.ttl{font-size:14px;overflow-wrap:anywhere}
-.cd{flex:none;font-size:12px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}.cd.soon,.hint.soon{color:var(--red);font-weight:600}
-.empty{padding:14px;margin:0;color:var(--sub)}
-summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}summary::-webkit-details-marker{display:none}
-.school{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
-.school>summary{padding:14px 12px;font-size:17px;font-weight:600}
-.school>summary::after,.sel>summary::after,.gone>summary::after{content:"›";color:var(--sub);transition:transform .15s;font-weight:400}
-details[open]>summary::after{transform:rotate(90deg)}
-.name{flex:1;min-width:0;overflow-wrap:anywhere}.hint{flex:none;font-size:12px;font-weight:400;color:var(--sub)}
-.sel{border-top:1px solid var(--line)}.sel>summary{padding:12px;font-weight:600;font-size:15px}
-.sel[open]>summary{background:var(--soft)}
-.row{border-top:1px dashed var(--line);margin:0 12px}.row>summary{padding:10px 0;align-items:flex-start}
-.stage{flex:none;font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;background:var(--soft);color:var(--accent);margin-top:1px}
-.st-apply{color:var(--red)}
-.when{font-variant-numeric:tabular-nums}.when.tbd{color:var(--amber)}.major{font-size:12px;color:var(--sub)}
-.body{padding:0 0 12px}
-.txt p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-.txt .warn{background:var(--warnbg);border-radius:8px;padding:6px 8px}.txt .sec{font-weight:600;color:var(--sub);font-size:12px;margin-top:10px}
-dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:8px 0;font-size:13px}dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}
-.more{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:0 10px}.more>summary{padding:8px 0;font-size:13px;color:var(--accent)}
-.pdf{display:inline-block;margin-top:6px;font-size:13px;color:var(--accent);overflow-wrap:anywhere}
-.gone{border-top:1px solid var(--line)}.gone>summary{padding:10px 12px;font-size:13px;color:var(--sub)}.gone>summary::before{content:"";flex:0}
-.past>summary,.row.past>summary{color:var(--sub)}.past .stage{color:var(--sub)}.past .cd{color:var(--sub);font-weight:400}
-footer{margin-top:26px;font-size:12px;color:var(--sub);text-align:center}
+:root{color-scheme:light dark;--bg:#F2F2F7;--card:#FFFFFF;--label:#000000;--sub:rgba(60,60,67,.6);--ter:rgba(60,60,67,.3);--sep:rgba(60,60,67,.29);--fill:rgba(120,120,128,.12);--inset:#F2F2F7;--press:#D1D1D6;--barbg:rgba(249,249,249,.8);
+--blue:#007AFF;--red:#FF3B30;--orange:#FF9500;--green:#34C759;--gray:#8E8E93;--warn:rgba(255,149,0,.12);--safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#000000;--card:#1C1C1E;--label:#FFFFFF;--sub:rgba(235,235,245,.6);--ter:rgba(235,235,245,.3);--sep:rgba(84,84,88,.6);--fill:rgba(118,118,128,.24);--inset:#2C2C2E;--press:#3A3A3C;--barbg:rgba(28,28,30,.72);
+--blue:#0A84FF;--red:#FF453A;--orange:#FF9F0A;--green:#30D158;--gray:#98989D;--warn:rgba(255,159,10,.16)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--label);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+#bar{position:fixed;z-index:10;top:0;left:0;right:0;padding:var(--safe-t) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);border-bottom:.5px solid transparent;transition:background-color .2s,border-color .2s}
+#bar span{display:block;height:44px;line-height:44px;text-align:center;font-size:17px;font-weight:600;opacity:0;transition:opacity .2s}
+#bar.on{background:var(--barbg);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom-color:var(--sep)}
+#bar.on span{opacity:1}
+main{max-width:640px;margin:0 auto;padding:calc(44px + var(--safe-t)) max(16px,env(safe-area-inset-right,0px)) calc(36px + var(--safe-b)) max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:.01em;margin:0 0 18px}
+h2{font-size:13px;line-height:18px;font-weight:400;color:var(--sub);margin:30px 16px 7px}
+.card{background:var(--card);border-radius:12px;overflow:hidden}
+#sub{display:flex;align-items:center;justify-content:center;height:50px;border-radius:12px;background:var(--blue);color:#fff;font-size:17px;font-weight:600;text-decoration:none}
+#sub:active{opacity:.7}
+#copy{display:block;margin:8px auto 0;padding:6px 14px;border:0;border-radius:8px;background:none;color:var(--blue);font-size:15px;cursor:pointer}
+#copy:active{background:var(--press)}
+.tip{margin:4px 16px 0;font-size:13px;line-height:1.4;color:var(--sub);text-align:center}
+.empty{margin:0;padding:14px 16px;color:var(--sub)}
+.node{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:11px 16px;border:0;background:none;text-align:left;cursor:pointer}
+.node+.node::before{content:"";position:absolute;top:0;left:32px;right:0;height:.5px;background:var(--sep)}
+.kbar{flex:none;align-self:stretch;width:4px;border-radius:2px;background:var(--c)}
+.k-due,.st-apply{--c:var(--red)}.k-exam,.st-exam{--c:var(--orange)}.k-res,.k-enr{--c:var(--green)}.k-open{--c:var(--blue)}.k-oth,.st-other{--c:var(--gray)}
+.mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ev{font-size:16px;font-weight:600}
+.who{font-size:14px;line-height:1.3;color:var(--sub);overflow-wrap:anywhere}
+.end{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.dt{font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{flex:none;padding:0 8px;border-radius:10px;background:var(--fill);color:var(--sub);font-size:12px;font-weight:600;line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill.soon{background:var(--red);color:#fff}
+summary{position:relative;display:flex;align-items:center;gap:10px;min-height:44px;padding:11px 16px;list-style:none;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+#list summary::before{content:"";position:absolute;top:0;right:0;left:var(--in,16px);height:.5px;background:var(--sep)}
+#list>.school:first-child>summary::before,#list .more>summary::before{display:none}
+.node:active,summary:active{background:var(--press)}
+.chev{flex:none;width:8px;height:13px;background:var(--ter);-webkit-mask:${CHEV} center/contain no-repeat;mask:${CHEV} center/contain no-repeat;transition:transform .2s ease}
+details[open]>summary>.chev{transform:rotate(90deg)}
+details[open]>summary~*{animation:reveal .2s ease-out}
+@keyframes reveal{from{opacity:0;transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){.chev,#bar,#bar span{transition:none}details[open]>summary~*{animation:none}}
+.name{flex:1;min-width:0;overflow-wrap:anywhere}
+.hint{flex:none;font-size:15px;color:var(--sub)}.hint.soon{color:var(--red)}
+.school>summary{font-size:17px}
+.sel{scroll-margin-top:calc(52px + var(--safe-t))}
+.sel>summary{--in:32px;padding-left:32px;font-size:16px}.sel>summary .name{font-weight:600}
+.gone>summary{--in:32px;padding-left:32px;font-size:15px;color:var(--sub)}
+.gone .sel>summary{--in:44px;padding-left:44px}
+.row>summary{--in:50px;padding-left:32px;align-items:flex-start}
+.gone .row>summary{--in:62px;padding-left:44px}
+.dot{flex:none;width:8px;height:8px;margin-top:7px;border-radius:50%;background:var(--c)}
+.row>summary>.pill{margin-top:1px}.row>summary>.chev{margin-top:4px}
+.stage{font-size:16px}
+.when{font-size:14px;color:var(--sub);font-variant-numeric:tabular-nums}.when.tbd{color:var(--orange)}
+.major{font-size:13px;color:var(--sub)}
+.body{padding:0 16px 14px 50px}.gone .body{padding-left:62px}
+.txt p{margin:0 0 8px;font-size:15px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.txt .warn{padding:8px 10px;border-radius:10px;background:var(--warn)}
+.txt .sec{margin-top:12px;font-size:13px;color:var(--sub)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--inset);font-size:14px}
+dt{color:var(--sub)}dd{margin:0;overflow-wrap:anywhere}
+.more{margin:8px 0;border-radius:10px;background:var(--inset);overflow:hidden}
+.more>summary{min-height:0;padding:10px 12px;font-size:15px;color:var(--blue)}
+.more>.txt{padding:2px 12px 4px}
+.pdf{display:inline-block;margin-top:6px;padding:4px 0;font-size:15px;color:var(--blue);text-decoration:none;overflow-wrap:anywhere}.pdf:active{opacity:.5}
+.past>summary,.past>summary .when,.past>summary .hint{color:var(--sub)}
+.past>summary .dot{background:var(--ter)}
+.past>summary .pill{background:var(--fill);color:var(--sub)}
+footer{margin:28px 16px 0;font-size:12px;line-height:1.5;color:var(--sub);text-align:center}
 `;
 function html(data) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F2F2F7" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="招生日程"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>招生日程</title><style>${CSS}</style></head>
-<body><main>
-<h1>招生日程</h1>
-<div class="subs"><a id="sub" href="calendar.ics">订阅日历</a><button id="copy" type="button">复制地址</button></div>
+<body>
+<div id="bar" aria-hidden="true"><span>招生日程</span></div>
+<main>
+<h1 id="h1">招生日程</h1>
+<a id="sub" href="calendar.ics">订阅日历</a>
+<button id="copy" type="button">复制地址</button>
 <p class="tip">iPhone 点「订阅日历」即可；Google 日历请复制地址，在网页版「通过网址添加」。</p>
-<h2>接下来</h2><div id="up"></div>
-<h2>全部学校</h2><div id="list"></div>
+<h2>接下来</h2><div id="up" class="card"></div>
+<h2>全部学校</h2><div id="list" class="card"></div>
 <footer id="sync"></footer>
 </main>
 <script id="data" type="application/json">${json}</script>
 <script>(${client.toString()})();</script>
 </body></html>
 `;
+}
+
+// ---------- 主屏幕图标：180×180 PNG，蓝色底 + 白色日历图形（运行时画，不依赖外部文件） ----------
+function iconPNG() {
+  const S = 180, N = 4, BG = [0, 122, 255], FG = [255, 255, 255];
+  const rr = (x, y, x0, y0, x1, y1, r) => { if (x < x0 || x > x1 || y < y0 || y > y1) return false; const cx = Math.max(x0 + r, Math.min(x1 - r, x)), cy = Math.max(y0 + r, Math.min(y1 - r, y)); return (x - cx) ** 2 + (y - cy) ** 2 <= r * r; };
+  const rings = [60, 108];
+  const white = (x, y) => {
+    for (const rx of rings) { if (rr(x, y, rx, 32, rx + 12, 60, 6)) return true; if (rr(x, y, rx - 5, 27, rx + 17, 65, 11)) return false; }   // 吊环，周围留一圈底色
+    if (!rr(x, y, 36, 46, 144, 146, 18)) return false;                       // 日历本体
+    if (y >= 76 && y < 82) return false;                                      // 表头分隔线
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) if (rr(x, y, 51 + i * 22, 92 + j * 18, 63 + i * 22, 104 + j * 18, 3)) return false;   // 日期格
+    return true;
+  };
+  const raw = Buffer.alloc(S * (1 + S * 3));
+  for (let y = 0; y < S; y++) { raw[y * (1 + S * 3)] = 0; for (let x = 0; x < S; x++) {
+    let w = 0; for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) if (white(x + (a + .5) / N, y + (b + .5) / N)) w++;
+    const f = w / (N * N), o = y * (1 + S * 3) + 1 + x * 3; for (let c = 0; c < 3; c++) raw[o + c] = Math.round(BG[c] * (1 - f) + FG[c] * f); } }
+  const T = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
+  const crc = buf => { let c = ~0; for (const x of buf) c = T[(c ^ x) & 255] ^ (c >>> 8); return (~c) >>> 0; };
+  const chunk = (type, d) => { const td = Buffer.concat([Buffer.from(type, 'ascii'), d]), out = Buffer.alloc(8 + td.length); out.writeUInt32BE(d.length, 0); td.copy(out, 4); out.writeUInt32BE(crc(td), 4 + td.length); return out; };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(S, 0); ihdr.writeUInt32BE(S, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', require('zlib').deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 // ---------- 主流程 ----------
@@ -310,6 +382,7 @@ function html(data) {
   fs.writeFileSync(path.join(OUT, 'index.html'), html(data));
   fs.writeFileSync(path.join(OUT, 'calendar.ics'), ics(nodes, now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')));
   fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
+  fs.writeFileSync(path.join(OUT, 'apple-touch-icon.png'), iconPNG());
   const by = {}; for (const n of nodes) by[n.k] = (by[n.k] || 0) + 1;
   console.log(JSON.stringify({ 行数: records.length, 学校: schools.length, 选拔: schools.reduce((a, s) => a + s.sels.length, 0), 事件: nodes.length, 分类: by }));
 })().catch(e => { console.error('生成失败：' + e.message); process.exit(1); });
