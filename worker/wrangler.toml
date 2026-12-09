@@ -1,0 +1,14 @@
+# 招生日程表 MCP（Cloudflare Workers 免费额度）。部署：cd worker && npx wrangler deploy
+# 密钥不写在这里，全部放 Cloudflare Secrets：
+#   LARK_APP_ID、LARK_APP_SECRET   飞书应用凭证
+#   LARK_WIKI_TOKEN                多维表格所在 wiki 节点
+#   MCP_TOKEN                      连接器口令（≥32 位随机串），连接器地址 = https://<域名>/mcp/<MCP_TOKEN>
+#   TEST_TOKEN                     可选，测试口令；用它的地址只读写「招生日程表_测试」
+name = "adm-mcp"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false

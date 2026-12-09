@@ -1,14 +1,15 @@
 // 从飞书「招生日程表」生成 public/index.html 和 public/calendar.ics（GitHub 每小时的备用快照）。只读，不写飞书。
 // 凭证只从环境变量读取，不打印：LARK_APP_ID、LARK_APP_SECRET、LARK_WIKI_TOKEN。
 // 「飞书行 → 网页数据 / ics」的规则在 lib/schedule.cjs，n8n「招生日程实时读取」用同一份（n8n/gen.cjs 生成其 Code 节点）。
-// 网页打开时先显示这里嵌入的快照，再向 n8n（LIVE）现场读取最新数据。
+// 网页打开时先显示这里嵌入的快照，再向 Cloudflare Worker（DATA）现场读取最新数据；日历订阅地址仍是 n8n（LIVE），不变。
 // 用法：node build.cjs            （读飞书）
 //       node build.cjs rows.json  （用本地保存的记录调试，不联网）
 const fs = require('fs'), path = require('path');
 const S = require('./lib/schedule.cjs');
 const BASE = process.env.LARK_API_BASE || 'https://open.larksuite.com/open-apis';
 const TABLE = process.env.LARK_TARGET_TABLE || '招生日程表';
-const LIVE = process.env.LIVE_BASE || 'https://s1037428082.app.n8n.cloud/webhook/adm-1kdmf8/';   // n8n 实时接口：LIVE + 'data'、LIVE + 'calendar.ics'
+const LIVE = process.env.LIVE_BASE || 'https://s1037428082.app.n8n.cloud/webhook/adm-1kdmf8/';   // n8n：只用于日历订阅 LIVE + 'calendar.ics'（订阅地址不变）
+const DATA = process.env.DATA_URL || 'https://adm-mcp.adm-1kdmf8.workers.dev/data';   // Cloudflare Worker 只读端点（worker/），网页刷新用
 const OUT = path.join(__dirname, 'public');
 
 // ---------- 读飞书 ----------
@@ -30,7 +31,7 @@ async function fetchRecords() {
 }
 
 // ---------- 网页 ----------
-function client(LIVE) {
+function client(LIVE, DATA) {
   var cur = JSON.parse(document.getElementById('data').textContent), live = false, loading = false;
   var today;
   var W = '日一二三四五六', KN = { open: '出愿开始', due: '出愿截止', exam: '考试', res: '合格发表', enr: '入学手续', oth: '其他' };
@@ -131,14 +132,14 @@ function client(LIVE) {
     document.getElementById('sync').textContent = '最后同步时间：' + s + '（日本时间）· 日历事件 ' + cur.nodes.length + ' 个';
   }
 
-  // 现场读取 n8n：8 秒没响应或失败就保留现有数据
+  // 现场读取 Worker 只读端点：8 秒没响应或失败就保留现有数据
   var pending = null, lastTry = 0;
   function load() {
     if (pending) return pending;
     lastTry = Date.now(); loading = true; status();
     var ctl = window.AbortController ? new AbortController() : null, timer;
     var timeout = new Promise(function (_, no) { timer = setTimeout(function () { if (ctl) ctl.abort(); no(new Error('timeout')); }, 8000); });
-    var req = fetch(LIVE + 'data', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+    var req = fetch(DATA, { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (D) { if (!D || !D.synced || !D.schools || !D.nodes || !D.nodes.length) throw new Error('bad data'); return D; });
     pending = Promise.race([req, timeout]).then(function (D) { cur = D; live = true; loading = false; render(D); },
@@ -272,7 +273,7 @@ function html(data) {
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="招生日程"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="${new URL(LIVE).origin}" crossorigin>
+<link rel="preconnect" href="${new URL(DATA).origin}" crossorigin>
 <title>招生日程</title><style>${CSS}</style></head>
 <body>
 <div id="bar" aria-hidden="true"><span>招生日程</span></div>
@@ -289,7 +290,7 @@ function html(data) {
 <footer id="sync"></footer>
 </main>
 <script id="data" type="application/json">${json}</script>
-<script>(${client.toString()})(${JSON.stringify(LIVE)});</script>
+<script>(${client.toString()})(${JSON.stringify(LIVE)}, ${JSON.stringify(DATA)});</script>
 </body></html>
 `;
 }
