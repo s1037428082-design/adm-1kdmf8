@@ -1,14 +1,14 @@
 // 从飞书「招生日程表」生成 public/index.html 和 public/calendar.ics（GitHub 每小时的备用快照）。只读，不写飞书。
 // 凭证只从环境变量读取，不打印：LARK_APP_ID、LARK_APP_SECRET、LARK_WIKI_TOKEN。
-// 「飞书行 → 网页数据 / ics」的规则在 lib/schedule.cjs，n8n「招生日程实时读取」用同一份（n8n/gen.cjs 生成其 Code 节点）。
-// 网页打开时先显示这里嵌入的快照，再向 Cloudflare Worker（DATA）现场读取最新数据；日历订阅地址仍是 n8n（LIVE），不变。
+// 「飞书行 → 网页数据 / ics」的规则在 lib/schedule.cjs，Cloudflare Worker（worker/）用同一份。
+// 网页打开时先显示这里嵌入的快照，再向 Cloudflare Worker（DATA）现场读取最新数据。
+// 日历订阅地址是本站的 calendar.ics（GitHub Pages，每小时更新）。网页不再请求 n8n。
 // 用法：node build.cjs            （读飞书）
 //       node build.cjs rows.json  （用本地保存的记录调试，不联网）
 const fs = require('fs'), path = require('path');
 const S = require('./lib/schedule.cjs');
 const BASE = process.env.LARK_API_BASE || 'https://open.larksuite.com/open-apis';
 const TABLE = process.env.LARK_TARGET_TABLE || '招生日程表';
-const LIVE = process.env.LIVE_BASE || 'https://s1037428082.app.n8n.cloud/webhook/adm-1kdmf8/';   // n8n：只用于日历订阅 LIVE + 'calendar.ics'（订阅地址不变）
 const DATA = process.env.DATA_URL || 'https://adm-mcp.adm-1kdmf8.workers.dev/data';   // Cloudflare Worker 只读端点（worker/），网页刷新用
 const OUT = path.join(__dirname, 'public');
 
@@ -31,7 +31,7 @@ async function fetchRecords() {
 }
 
 // ---------- 网页 ----------
-function client(LIVE, DATA) {
+function client(DATA) {
   var cur = JSON.parse(document.getElementById('data').textContent), live = false, loading = false;
   var today;
   var W = '日一二三四五六', KN = { open: '出愿开始', due: '出愿截止', exam: '考试', res: '合格发表', enr: '入学手续', oth: '其他' };
@@ -52,12 +52,11 @@ function client(LIVE, DATA) {
   addEventListener('scroll', onScroll, { passive: true }); addEventListener('resize', onScroll); onScroll();
   document.addEventListener('touchstart', function () {}, { passive: true });   // iOS Safari 需要它才显示 :active 按下效果
 
-  // 订阅：主地址是 n8n 现场生成的日历；GitHub 上的 calendar.ics 保留作备用
-  var liveHost = LIVE.replace(/^https?:\/\//, ''), dir = location.host + location.pathname.replace(/[^/]*$/, '');
-  document.getElementById('sub').href = 'webcal://' + liveHost + 'calendar.ics';
-  document.getElementById('bak').href = 'webcal://' + dir + 'calendar.ics';
+  // 订阅：本站（GitHub Pages）每小时生成的 calendar.ics
+  var dir = location.host + location.pathname.replace(/[^/]*$/, '');
+  document.getElementById('sub').href = 'webcal://' + dir + 'calendar.ics';
   var cp = document.getElementById('copy');
-  cp.onclick = function () { var u = 'https://' + liveHost + 'calendar.ics'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { cp.textContent = '已复制'; }, function () { prompt('日历地址', u); }); };
+  cp.onclick = function () { var u = 'https://' + dir + 'calendar.ics'; (navigator.clipboard ? navigator.clipboard.writeText(u) : Promise.reject()).then(function () { cp.textContent = '已复制'; }, function () { prompt('日历地址', u); }); };
 
   var up = document.getElementById('up'), list = document.getElementById('list');
   function render(D) {
@@ -261,7 +260,6 @@ footer{margin:28px 16px 0;font-size:12px;line-height:1.5;color:var(--sub);text-a
 #ptr i{position:absolute;left:12.75px;top:10.5px;width:2.5px;height:7px;border-radius:1.25px;background:var(--sub)}
 #ptr.spin b{animation:ptr .8s steps(8) infinite}
 @keyframes ptr{to{transform:rotate(360deg)}}
-.tip a{color:var(--blue);text-decoration:none}
 `;
 function html(data) {
   const json = JSON.stringify(data).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -283,14 +281,13 @@ function html(data) {
 <p id="state" role="status"></p>
 <a id="sub" href="calendar.ics">订阅日历</a>
 <button id="copy" type="button">复制地址</button>
-<p class="tip">iPhone 点「订阅日历」即可（日历由 n8n 现场读取飞书生成）；Google 日历请复制地址，在网页版「通过网址添加」。</p>
-<p class="tip">GitHub 每小时生成的<a id="bak" href="calendar.ics">备用日历</a>仍保留，n8n 不可用时可改订它。</p>
+<p class="tip">iPhone 点「订阅日历」即可（日历每小时从飞书更新一次）；Google 日历请复制地址，在网页版「通过网址添加」。</p>
 <h2>接下来</h2><div id="up" class="card"></div>
 <h2>全部学校</h2><div id="list" class="card"></div>
 <footer id="sync"></footer>
 </main>
 <script id="data" type="application/json">${json}</script>
-<script>(${client.toString()})(${JSON.stringify(LIVE)}, ${JSON.stringify(DATA)});</script>
+<script>(${client.toString()})(${JSON.stringify(DATA)});</script>
 </body></html>
 `;
 }
